@@ -13,6 +13,18 @@ from utils.calculate_uid_baselines import calculate_confidence, calculate_entrop
 from utils.calculate_uid_majority_voting import calculate_majority_voting
 from tqdm import tqdm
 
+def _boxed_content(text, start):
+    """Return text[start:end] where end is the brace closing an opened \\boxed{, or None if unclosed."""
+    depth = 1
+    for index in range(start, len(text)):
+        if text[index] == '{':
+            depth += 1
+        elif text[index] == '}':
+            depth -= 1
+            if depth == 0:
+                return text[start:index]
+    return None
+
 def extract_answer(output, mode='gen'):
     extracted_text = ''
     if mode == 'codegen':
@@ -33,18 +45,21 @@ def extract_answer(output, mode='gen'):
             extracted_text = "No helpful information found."
     else:
         # Existing extraction logic for 'gen' and 'choose' modes
-        pattern = r'\\boxed\{(.*)\}|ANSWER:\s*([A-D])|ANSWER:([A-D])|Answer:\s*([A-D])|Answer:([A-D])'
-        matches = re.findall(pattern, output)
-        if matches:
-            # Take the last match and get the non-empty group
-            last_match = matches[-1]
-            if isinstance(last_match, tuple):
-                # For patterns with multiple groups, get the non-empty one
-                extracted_text = next((group for group in last_match if group), '')
+        pattern = r'\\boxed\{|ANSWER:\s*([A-D])|ANSWER:([A-D])|Answer:\s*([A-D])|Answer:([A-D])'
+        matches = []
+        for match in re.finditer(pattern, output):
+            if match.group(0).startswith('\\boxed'):
+                # Read up to the brace that closes \boxed{, so a later "}" on
+                # the same line (e.g. a second \boxed{}) is not swallowed.
+                boxed = _boxed_content(output, match.end())
+                if boxed is not None:
+                    matches.append(boxed)
             else:
-                # For single group patterns, it's just a string
-                extracted_text = last_match
-                
+                matches.append(next((group for group in match.groups() if group), ''))
+        if matches:
+            # Take the last match
+            extracted_text = matches[-1]
+
             if mode in ['choose', 'qa']:
                 # Handle 'choose' mode
                 inner_pattern = r'\\text\{(.*)\}'
