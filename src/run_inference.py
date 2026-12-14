@@ -90,6 +90,8 @@ class DatasetResolver:
     def load(path, data_limit):
         with open(path, mode="r", encoding="utf-8") as json_file:
             data = json.load(json_file)
+        if data_limit < 0:  # -1 (the default) means all examples
+            return data
         return data[:data_limit]
 
 
