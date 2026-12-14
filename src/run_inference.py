@@ -210,9 +210,12 @@ class InferenceRunner:
     async def _generate_outputs(self, llm, input_batches, sampling_params):
         output_list = []
         if len(input_batches) > self.config.batch_size:
-            for start_index in tqdm(range(0, len(input_batches), self.config.batch_size)):
-                cur_input_list = input_batches[start_index:start_index + self.config.batch_size]
-                for _ in range(self.config.sample_limit):
+            # Keep output_list sample-major (all questions for sample 0, then
+            # sample 1, ...): run_evaluation reads question i's samples at
+            # i, i + len(input_list), ...
+            for _ in tqdm(range(self.config.sample_limit)):
+                for start_index in range(0, len(input_batches), self.config.batch_size):
+                    cur_input_list = input_batches[start_index:start_index + self.config.batch_size]
                     batch_output = await asyncio.to_thread(llm.generate, cur_input_list, sampling_params=sampling_params)
                     output_list.extend(batch_output)
         else:
